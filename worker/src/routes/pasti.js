@@ -2,14 +2,12 @@ import { Hono } from 'hono'
 import { familyMiddleware, requireCoach } from '../middleware/auth.js'
 
 /**
- * Pasti mangiati presi dal Ricettario ("Ho mangiato questa") e avanzi in frigo, con le macro già
+ * Pasti mangiati presi dal Ricettario ("Ho mangiato questa"), con le macro già
  * calcolate dal sito. Dati personali: lettura e scrittura solo con il PIN di famiglia. Li legge
  * anche il cruscotto Coach.
  * File su Dropbox: /users/pasti.json →
- *   { voci:   [{ id, data, pasto, ricettaId, titolo, porzioni, kcal, p, c, f, fib, avanzoId?, creato }],
- *     avanzi: [{ id, ricettaId, titolo, porzioni, perPorzione: { kcal, p, c, f, fib }, unita?, creato }] }
- * Avanzi pesati (unita: 'g'): porzioni = etti rimasti (grammi / 100), perPorzione = macro per 100 g.
- * Le voci possono avere grammi (peso del piatto).
+ *   { voci: [{ id, data, pasto, ricettaId, titolo, porzioni, grammi?, kcal, p, c, f, fib, creato }] }
+ * (grammi = peso del piatto, se pesato). Gli avanzi in frigo sono stati tolti il 04/12/2026.
  */
 const PATH = '/users/pasti.json'
 const KEEP_DAYS = 400
@@ -29,14 +27,10 @@ const macros = (src) => {
   for (const [k, max] of Object.entries(MACRO_MAX)) out[k] = num(src?.[k] ?? 0, max)
   return Object.values(out).some((v) => v == null) ? null : out
 }
-const r1 = (n) => Math.round(n * 10) / 10
 
 async function load(dbx) {
   const raw = await dbx.readJSON(PATH)
-  return {
-    voci: Array.isArray(raw?.voci) ? raw.voci : [],
-    avanzi: Array.isArray(raw?.avanzi) ? raw.avanzi : []
-  }
+  return { voci: Array.isArray(raw?.voci) ? raw.voci : [] }
 }
 
 async function save(dbx, doc) {
@@ -44,7 +38,6 @@ async function save(dbx, doc) {
   await dbx.createFolderIfNotExists('/users')
   await dbx.writeJSON(PATH, {
     voci: doc.voci.filter((v) => v.data >= limite),
-    avanzi: doc.avanzi.filter((a) => a.porzioni > 0.01),
     aggiornato: new Date().toISOString()
   })
 }
@@ -67,75 +60,27 @@ function nuovaVoce(b, extra = {}) {
   }
 }
 
-// GET /api/pasti?da=YYYY-MM-DD&a=YYYY-MM-DD → voci (array); avanzi a parte
+// GET /api/pasti?da=YYYY-MM-DD&a=YYYY-MM-DD → voci (array)
 pasti.get('/', async (c) => {
   const da = c.req.query('da')
   const a = c.req.query('a')
-  let { voci, avanzi } = await load(c.get('dbx'))
+  let { voci } = await load(c.get('dbx'))
   if (isDay(da)) voci = voci.filter((v) => v.data >= da)
   if (isDay(a)) voci = voci.filter((v) => v.data <= a)
   voci.sort((x, y) => (x.data + x.creato < y.data + y.creato ? 1 : -1))
-  return c.json({ success: true, data: voci, avanzi })
+  return c.json({ success: true, data: voci })
 })
 
-// POST /api/pasti  { data, pasto, ricettaId, titolo, porzioni, kcal, p, c, f, fib, avanzo?: { porzioni, perPorzione } }
+// POST /api/pasti  { data, pasto, ricettaId, titolo, porzioni, grammi?, kcal, p, c, f, fib }
 pasti.post('/', async (c) => {
   const b = await c.req.json().catch(() => null)
   if (!b) return c.json({ error: 'Richiesta non valida' }, 400)
+  const voce = nuovaVoce(b)
+  if (!voce) return c.json({ error: 'Data, porzioni o macro non valide' }, 400)
   const doc = await load(c.get('dbx'))
-  let voce = null
-  if (Number(b.porzioni) > 0) {
-    voce = nuovaVoce(b)
-    if (!voce) return c.json({ error: 'Data, porzioni o macro non valide' }, 400)
-    doc.voci.push(voce)
-  }
-  let avanzo = null
-  if (b.avanzo) {
-    const porzioni = num(b.avanzo.porzioni, 50)
-    const per = macros(b.avanzo.perPorzione)
-    if (!porzioni || !per) return c.json({ error: 'Avanzo non valido' }, 400)
-    avanzo = {
-      id: crypto.randomUUID(),
-      ricettaId: typeof b.ricettaId === 'string' ? b.ricettaId.slice(0, 80) : null,
-      titolo: String(b.titolo || '').trim().slice(0, 140) || 'Ricetta',
-      porzioni,
-      perPorzione: per,
-      ...(b.avanzo.unita === 'g' ? { unita: 'g' } : {}),
-      creato: new Date().toISOString()
-    }
-    doc.avanzi.push(avanzo)
-  }
-  if (!voce && !avanzo) return c.json({ error: 'Niente da salvare' }, 400)
-  await save(c.get('dbx'), doc)
-  return c.json({ success: true, data: voce, avanzo }, 201)
-})
-
-// POST /api/pasti/avanzi/:id/mangia  { porzioni, data, pasto }
-pasti.post('/avanzi/:id/mangia', async (c) => {
-  const b = await c.req.json().catch(() => ({}))
-  const doc = await load(c.get('dbx'))
-  const av = doc.avanzi.find((a) => a.id === c.req.param('id'))
-  if (!av) return c.json({ error: 'Avanzo non trovato' }, 404)
-  const porzioni = Math.min(num(b.porzioni ?? 1, 50) || 0, av.porzioni)
-  if (!porzioni) return c.json({ error: 'Porzioni non valide' }, 400)
-  const tot = Object.fromEntries(Object.entries(av.perPorzione).map(([k, v]) => [k, r1(v * porzioni)]))
-  const grammi = av.unita === 'g' ? Math.round(porzioni * 100) : null
-  const voce = nuovaVoce({ ...b, ...tot, porzioni, grammi, ricettaId: av.ricettaId, titolo: av.titolo }, { avanzoId: av.id })
-  if (!voce) return c.json({ error: 'Data non valida' }, 400)
   doc.voci.push(voce)
-  av.porzioni = Math.round((av.porzioni - porzioni) * 100) / 100
   await save(c.get('dbx'), doc)
-  return c.json({ success: true, data: voce, avanzo: av.porzioni > 0.01 ? av : null }, 201)
-})
-
-// DELETE /api/pasti/avanzi/:id  (buttato o regalato)
-pasti.delete('/avanzi/:id', async (c) => {
-  const doc = await load(c.get('dbx'))
-  const before = doc.avanzi.length
-  doc.avanzi = doc.avanzi.filter((a) => a.id !== c.req.param('id'))
-  if (doc.avanzi.length === before) return c.json({ error: 'Avanzo non trovato' }, 404)
-  await save(c.get('dbx'), doc)
-  return c.json({ success: true })
+  return c.json({ success: true, data: voce }, 201)
 })
 
 pasti.delete('/:id', async (c) => {

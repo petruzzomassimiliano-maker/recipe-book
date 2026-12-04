@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { addPasto } from '../../services/pasti.js'
 import { loadMacroEngine, niceGrams, pastoDefault, todayIso } from '../../utils/recipeMacros.js'
-import AvanziList from './AvanziList.jsx'
 
 const PASTI = ['Colazione', 'Pranzo', 'Cena', 'Spuntini']
 const KEYS = ['kcal', 'p', 'c', 'f', 'fib']
@@ -49,7 +48,7 @@ const mem = {
 
 /**
  * Valori nutrizionali per porzione e "Quanto ne mangi?" col metodo a peso:
- * peso cotto totale + peso del piatto → quota della ricetta → macro. Il resto va negli avanzi in grammi.
+ * peso cotto totale + peso del piatto → quota della ricetta → macro.
  * "Senza bilancia" usa le porzioni. "Ho cambiato le dosi" corregge i grammi crudi degli ingredienti.
  * "Ho mangiato questa" → diario letto dal cruscotto Coach.
  */
@@ -63,12 +62,10 @@ export default function NutritionSection({ id, recipe }) {
   const [pesi, setPesi] = useState([])
   const [fatte, setFatte] = useState('')
   const [mangiate, setMangiate] = useState('1')
-  const [salvaAvanzi, setSalvaAvanzi] = useState(true)
   const [pasto, setPasto] = useState(pastoDefault)
   const [data, setData] = useState(todayIso)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState(null)
-  const [refreshAvanzi, setRefreshAvanzi] = useState(0)
 
   useEffect(() => {
     loadMacroEngine().then(setEngine, (e) => setLoadError(e.message))
@@ -99,7 +96,6 @@ export default function NutritionSection({ id, recipe }) {
     setCotto(mem.get(`cotto:${recipe.id}`))
     setPiatto('')
     setMsg(null)
-    setSalvaAvanzi(true)
   }, [recipe.id])
 
   useEffect(resetPesi, [a]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -131,22 +127,17 @@ export default function NutritionSection({ id, recipe }) {
   const gCotto = toNum(cotto)
   const gPiatto = Math.min(toNum(piatto), gCotto || Infinity)
   const per100Cotto = gCotto > 0 ? times(pentola, 100 / gCotto) : null
-  const restoG = gCotto > 0 ? Math.max(0, Math.round(gCotto - gPiatto)) : 0
   const kcalObiettivo = toNum(obiettivo)
   const gPerObiettivo = per100Cotto?.kcal > 0 && kcalObiettivo > 0 ? Math.round((kcalObiettivo / per100Cotto.kcal) * 100 / 5) * 5 : null
 
   // ---- senza bilancia (porzioni) ----
   const nFatte = toNum(fatte)
   const nMangiate = Math.min(toNum(mangiate), nFatte)
-  const perPorzione = nFatte > 0 ? times(pentola, 1 / nFatte) : zero()
-  const nAvanzi = Math.max(0, Math.round((nFatte - nMangiate) * 100) / 100)
 
   const quota = senzaBilancia ? (nFatte > 0 ? nMangiate / nFatte : 0) : gCotto > 0 ? gPiatto / gCotto : 0
   const tot = times(pentola, quota)
   const mangia = quota > 0
-  const resto = senzaBilancia ? nAvanzi : restoG
-  const conAvanzi = salvaAvanzi && (senzaBilancia ? nAvanzi > 0 : restoG >= 20)
-  const puoiSalvare = mangia || conAvanzi
+  const puoiSalvare = mangia
   const modificate = a.righe.some((r, i) => per100[i] && !per100[i].trascurabile && String(r.g != null && r.g > 0 ? niceGrams(r.g) : '') !== String(pesi[i] ?? ''))
 
   const save = async () => {
@@ -154,29 +145,19 @@ export default function NutritionSection({ id, recipe }) {
     setBusy(true)
     setMsg(null)
     try {
-      const avanzo = !conAvanzi
-        ? null
-        : senzaBilancia
-          ? { porzioni: nAvanzi, perPorzione }
-          : { unita: 'g', porzioni: Math.round(restoG) / 100, perPorzione: per100Cotto }
       await addPasto({
         data,
         pasto,
         ricettaId: recipe.id,
         titolo: recipe.title,
-        porzioni: mangia ? Math.max(0.01, Math.round(quota * a.porzioni * 100) / 100) : 0,
-        ...(!senzaBilancia && mangia ? { grammi: Math.round(gPiatto) } : {}),
-        ...tot,
-        ...(avanzo ? { avanzo } : {})
+        porzioni: Math.max(0.01, Math.round(quota * a.porzioni * 100) / 100),
+        ...(!senzaBilancia ? { grammi: Math.round(gPiatto) } : {}),
+        ...tot
       })
       if (!senzaBilancia && gCotto > 0) mem.set(`cotto:${recipe.id}`, Math.round(gCotto))
       const quando = data === todayIso() ? 'di oggi' : `del ${data.split('-').reverse().join('/')}`
-      const parti = []
-      if (mangia) parti.push(`${pasto.toLowerCase()} ${quando}, ${r0(tot.kcal)} kcal`)
-      if (conAvanzi) parti.push(senzaBilancia ? `${fmt(nAvanzi)} porzioni negli avanzi` : `${restoG} g negli avanzi`)
-      setMsg({ ok: true, text: `Salvato: ${parti.join(' · ')}.` })
+      setMsg({ ok: true, text: `Salvato: ${pasto.toLowerCase()} ${quando}, ${r0(tot.kcal)} kcal.` })
       setPiatto('')
-      setRefreshAvanzi((n) => n + 1)
     } catch (err) {
       setMsg({ ok: false, text: err.message })
     } finally {
@@ -200,13 +181,6 @@ export default function NutritionSection({ id, recipe }) {
         <Macro label="Grassi" value={a.porzione.f} />
         <Macro label="Fibre" value={a.porzione.fib} />
       </div>
-
-      <AvanziList
-        ricettaId={recipe.id}
-        refreshKey={refreshAvanzi}
-        title="Ne hai in frigo"
-        wrap={(x) => <div className="mt-4 rounded-xl bg-teal-50/60 border border-teal-100 p-3">{x}</div>}
-      />
 
       <div className="mt-4 rounded-xl border border-stone-200 p-3 sm:p-4">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -313,25 +287,17 @@ export default function NutritionSection({ id, recipe }) {
           </p>
         ) : null}
 
-        {resto > 0 && (senzaBilancia || restoG >= 20) ? (
-          <label className="mt-2 flex items-center gap-2 text-sm text-stone-700 min-h-[40px]">
-            <input type="checkbox" className="w-5 h-5 accent-teal-600" checked={salvaAvanzi} onChange={(e) => setSalvaAvanzi(e.target.checked)} />
-            Metti {senzaBilancia ? `${fmt(nAvanzi)} porzioni` : `i ${restoG} g rimasti`} negli avanzi
-          </label>
-        ) : null}
 
         {puoiSalvare ? (
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            {mangia ? (
-              <>
+            <>
                 <select className="rounded-xl border border-stone-200 px-3 py-2 text-base bg-white min-h-[44px]" value={pasto} onChange={(e) => setPasto(e.target.value)} aria-label="Pasto">
                   {PASTI.map((p) => <option key={p}>{p}</option>)}
                 </select>
                 <input type="date" className="rounded-xl border border-stone-200 px-3 py-2 text-base min-h-[44px]" value={data} max={todayIso()} onChange={(e) => setData(e.target.value || todayIso())} aria-label="Giorno" />
-              </>
-            ) : null}
+            </>
             <button type="button" className="btn-primary !py-2.5 !px-4 text-sm" onClick={save} disabled={busy}>
-              {busy ? 'Salvo…' : mangia ? 'Ho mangiato questa' : 'Salva negli avanzi'}
+              {busy ? 'Salvo…' : 'Ho mangiato questa'}
             </button>
           </div>
         ) : null}

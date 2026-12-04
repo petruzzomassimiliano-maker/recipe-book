@@ -6,7 +6,6 @@ import { useFavoritesStore } from '../store/favoritesStore.js'
 import FavoriteButton from '../components/recipe/FavoriteButton.jsx'
 import { RecipeCover, recipeMeta } from '../components/recipe/RecipeBits.jsx'
 import Icon from '../components/ui/Icon.jsx'
-import AvanziList from '../components/recipe/AvanziList.jsx'
 
 const FEATURED_LABEL = {
   random: 'Ricetta del giorno',
@@ -135,11 +134,6 @@ export default function Home() {
           />
         </form>
       </header>
-
-      <AvanziList
-        showLinks
-        wrap={(x) => <section className="rounded-2xl border border-outline-variant bg-surface-container-lowest shadow-md p-4">{x}</section>}
-      />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
         {/* In evidenza */}

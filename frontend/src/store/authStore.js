@@ -11,7 +11,7 @@ export const useAuthStore = create(
   persist(
     (set, get) => ({
       editToken: null,
-      /** Token personale (PIN Coach): macro, pasti, avanzi. Separato dal PIN di famiglia. */
+      /** Token personale (PIN Coach): macro e pasti. Separato dal PIN di famiglia. */
       coachToken: null,
       familyAppName: 'Recipe Book',
       featuredMode: 'random',

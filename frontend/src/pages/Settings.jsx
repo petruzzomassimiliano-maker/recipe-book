@@ -36,7 +36,7 @@ function Row({ icon, tone, title, titleFor, children, control, wide = false }) {
   )
 }
 
-/** PIN personale: mostra macro, "Ho mangiato questa" e avanzi solo su questo dispositivo. */
+/** PIN personale: mostra macro e "Ho mangiato questa" solo su questo dispositivo. */
 function CoachRow() {
   const { hasCoach, lockCoach } = useCoachAccess()
   const [pin, setPin] = useState('')
@@ -93,7 +93,7 @@ function CoachRow() {
       }
     >
       <p className="font-body text-body-md text-on-surface-variant text-pretty">
-        Valori nutrizionali, pasti e avanzi collegati al Coach. Visibili solo su questo dispositivo dopo il PIN
+        Valori nutrizionali e pasti collegati al Coach. Visibili solo su questo dispositivo dopo il PIN
         personale, che è diverso da quello di famiglia.
       </p>
       {err ? <p className="text-sm text-red-600">{err}</p> : null}
