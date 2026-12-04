@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useEditAccess } from '../../store/authStore.js'
+import { useCoachAccess } from '../../store/authStore.js'
 import { deleteAvanzo, listAvanzi, mangiaAvanzo } from '../../services/pasti.js'
 import { pastoDefault, todayIso } from '../../utils/recipeMacros.js'
 
@@ -12,11 +12,11 @@ const giorni = (iso) => {
 }
 
 /**
- * Avanzi in frigo: "Ne mangio 1" li segna come pasto di adesso. Solo con il PIN sbloccato.
+ * Avanzi in frigo: "Ne mangio 1" li segna come pasto di adesso. Solo con il PIN Coach.
  * ricettaId → solo gli avanzi di quella ricetta. refreshKey → ricarica quando cambia.
  */
 export default function AvanziList({ ricettaId = null, refreshKey = 0, title = 'Avanzi in frigo', showLinks = false, wrap = (x) => x }) {
-  const { canEdit } = useEditAccess()
+  const { hasCoach: canEdit } = useCoachAccess()
   const [avanzi, setAvanzi] = useState([])
   const [busy, setBusy] = useState(null)
   const [msg, setMsg] = useState(null)

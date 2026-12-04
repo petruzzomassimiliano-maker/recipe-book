@@ -53,7 +53,7 @@ function NumInput({ value, onChange, label, step = 1, className = 'w-20' }) {
  *  - Porzioni / Kcal / Proteine: dosi in grammi per quanto vuoi mangiare
  * "Ho mangiato questa" → diario letto dal cruscotto Coach.
  */
-export default function NutritionSection({ id, recipe, withEdit }) {
+export default function NutritionSection({ id, recipe }) {
   const [engine, setEngine] = useState(null)
   const [loadError, setLoadError] = useState(null)
   const [mode, setMode] = useState('grammi')
@@ -146,7 +146,7 @@ export default function NutritionSection({ id, recipe, withEdit }) {
   const righe = a.righe.filter((r) => r.g != null && r.g > 0)
   const nonQuant = a.righe.filter((r) => r.g == null)
 
-  const save = withEdit(async () => {
+  const save = async () => {
     if (!puoiSalvare) return
     setBusy(true)
     setMsg(null)
@@ -171,7 +171,7 @@ export default function NutritionSection({ id, recipe, withEdit }) {
     } finally {
       setBusy(false)
     }
-  })
+  }
 
   return (
     <section id={id} className="rounded-2xl border border-stone-200/80 bg-white p-4 sm:p-6 scroll-mt-24">

@@ -1,6 +1,6 @@
 import { verifyJWT, jwtSecret } from '../lib/jwt.js'
 import { getFamilyDropboxClient } from '../lib/familyDropbox.js'
-import { pinVersion } from '../lib/editPin.js'
+import { coachPinVersion, pinVersion } from '../lib/editPin.js'
 
 /**
  * No user accounts: everyone may read.
@@ -49,3 +49,24 @@ export const requireEditor = async (c, next) => {
 
 /** Shorthand: family Dropbox + editor check. */
 export const editorMiddleware = [familyMiddleware, requireEditor]
+
+/**
+ * Funzioni personali (Coach): serve un token "coach", ottenuto con il PIN personale (COACH_PIN).
+ * Il token arriva nell'header Authorization. Cambiare COACH_PIN invalida i token vecchi.
+ */
+export const requireCoach = async (c, next) => {
+  const authHeader = c.req.header('Authorization')
+  let ok = false
+  if (authHeader?.startsWith('Bearer ')) {
+    try {
+      const payload = await verifyJWT(authHeader.slice(7), jwtSecret(c.env))
+      const cv = await coachPinVersion(c.env)
+      ok = Boolean(payload && payload.role === 'coach' && cv && payload.cv === cv &&
+        (!payload.exp || payload.exp >= Math.floor(Date.now() / 1000)))
+    } catch {
+      ok = false
+    }
+  }
+  if (!ok) return c.json({ error: 'Serve il PIN Coach', code: 'COACH_REQUIRED' }, 401)
+  await next()
+}

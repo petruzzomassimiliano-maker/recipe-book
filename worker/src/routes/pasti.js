@@ -1,5 +1,5 @@
 import { Hono } from 'hono'
-import { familyMiddleware, requireEditor } from '../middleware/auth.js'
+import { familyMiddleware, requireCoach } from '../middleware/auth.js'
 
 /**
  * Pasti mangiati presi dal Ricettario ("Ho mangiato questa") e avanzi in frigo, con le macro già
@@ -15,7 +15,7 @@ const PASTI = ['Colazione', 'Pranzo', 'Cena', 'Spuntini']
 const MACRO_MAX = { kcal: 10000, p: 1000, c: 2000, f: 1000, fib: 500 }
 
 const pasti = new Hono()
-pasti.use('*', familyMiddleware, requireEditor)
+pasti.use('*', requireCoach, familyMiddleware)
 
 const isDay = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s))
 const num = (v, max) => {

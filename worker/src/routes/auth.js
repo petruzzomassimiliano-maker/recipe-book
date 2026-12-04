@@ -2,7 +2,7 @@ import { Hono } from 'hono'
 import { jwtSecret, signJWT } from '../lib/jwt.js'
 import { loadFamilySettings } from '../lib/users.js'
 import { getFamilyDropboxClient, hasFamilyDropboxConfigured } from '../lib/familyDropbox.js'
-import { checkPin, configuredPin, pinVersion } from '../lib/editPin.js'
+import { checkCoachPin, checkPin, coachPinVersion, configuredCoachPin, configuredPin, pinVersion } from '../lib/editPin.js'
 import { familyMiddleware } from '../middleware/auth.js'
 
 /**
@@ -58,6 +58,22 @@ auth.post('/unlock', async (c) => {
   const now = Math.floor(Date.now() / 1000)
   const token = await signJWT(
     { role: 'editor', pv: await pinVersion(c.env), iat: now, exp: now + EDITOR_TOKEN_TTL },
+    jwtSecret(c.env)
+  )
+  return c.json({ success: true, data: { token } })
+})
+
+// ── POST /api/auth/coach-unlock — PIN personale → token "coach" ──────────────
+auth.post('/coach-unlock', async (c) => {
+  const body = await c.req.json().catch(() => ({}))
+  const ok = configuredCoachPin(c.env) && (await checkCoachPin(c.env, body.pin))
+  if (!ok) {
+    await new Promise((r) => setTimeout(r, 1500))
+    return c.json({ error: 'PIN errato' }, 401)
+  }
+  const now = Math.floor(Date.now() / 1000)
+  const token = await signJWT(
+    { role: 'coach', cv: await coachPinVersion(c.env), iat: now, exp: now + EDITOR_TOKEN_TTL },
     jwtSecret(c.env)
   )
   return c.json({ success: true, data: { token } })

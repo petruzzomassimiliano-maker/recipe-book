@@ -29,6 +29,13 @@ export async function apiFetch(path, options = {}) {
   const data = await res.json().catch(() => ({}))
 
   if (!res.ok) {
+    if (data.code === 'COACH_REQUIRED') {
+      // token Coach mancante o PIN Coach cambiato → nascondi le funzioni personali
+      useAuthStore.getState().lockCoach()
+      const err = new Error('Serve il PIN Coach.')
+      err.code = 'COACH_REQUIRED'
+      throw err
+    }
     if (data.code === 'PIN_REQUIRED') {
       // Token missing, expired or PIN changed on the server → forget it
       if (editToken) useAuthStore.getState().lock()
