@@ -5,12 +5,6 @@ import AvanziList from './AvanziList.jsx'
 
 const PASTI = ['Colazione', 'Pranzo', 'Cena', 'Spuntini']
 const KEYS = ['kcal', 'p', 'c', 'f', 'fib']
-const MODES = [
-  { id: 'grammi', label: 'Ho pesato', unit: '' },
-  { id: 'porzioni', label: 'Porzioni', unit: '' },
-  { id: 'kcal', label: 'Kcal', unit: 'kcal' },
-  { id: 'p', label: 'Proteine', unit: 'g' }
-]
 const r0 = (n) => Math.round(n ?? 0)
 const fmt = (n) => String(Math.round(n * 100) / 100).replace('.', ',')
 const toNum = (s) => {
@@ -47,17 +41,25 @@ function NumInput({ value, onChange, label, step = 1, className = 'w-20' }) {
   )
 }
 
+/** Ultimo peso cotto e kcal desiderate, ricordati sul dispositivo (per ricetta). */
+const mem = {
+  get: (k) => { try { return localStorage.getItem(`rb:${k}`) || '' } catch { return '' } },
+  set: (k, v) => { try { localStorage.setItem(`rb:${k}`, String(v)) } catch { /* privato */ } }
+}
+
 /**
- * Valori nutrizionali per porzione. "Quanto ne mangi?":
- *  - Ho pesato: grammi reali di ogni ingrediente, porzioni venute e mangiate; il resto va negli avanzi
- *  - Porzioni / Kcal / Proteine: dosi in grammi per quanto vuoi mangiare
+ * Valori nutrizionali per porzione e "Quanto ne mangi?" col metodo a peso:
+ * peso cotto totale + peso del piatto → quota della ricetta → macro. Il resto va negli avanzi in grammi.
+ * "Senza bilancia" usa le porzioni. "Ho cambiato le dosi" corregge i grammi crudi degli ingredienti.
  * "Ho mangiato questa" → diario letto dal cruscotto Coach.
  */
 export default function NutritionSection({ id, recipe }) {
   const [engine, setEngine] = useState(null)
   const [loadError, setLoadError] = useState(null)
-  const [mode, setMode] = useState('grammi')
-  const [value, setValue] = useState('1')
+  const [senzaBilancia, setSenzaBilancia] = useState(false)
+  const [cotto, setCotto] = useState('')
+  const [piatto, setPiatto] = useState('')
+  const [obiettivo, setObiettivo] = useState(() => mem.get('kcalPasto') || '600')
   const [pesi, setPesi] = useState([])
   const [fatte, setFatte] = useState('')
   const [mangiate, setMangiate] = useState('1')
@@ -93,39 +95,27 @@ export default function NutritionSection({ id, recipe }) {
   }
 
   useEffect(() => {
-    setMode('grammi')
-    setValue('1')
+    setSenzaBilancia(false)
+    setCotto(mem.get(`cotto:${recipe.id}`))
+    setPiatto('')
     setMsg(null)
     setSalvaAvanzi(true)
   }, [recipe.id])
 
   useEffect(resetPesi, [a]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ---- modalità "Ho pesato" ----
-  const pentola = useMemo(() => {
+  // tutta la pentola, dai grammi crudi (quelli della ricetta o corretti)
+  const { pentola, crudo } = useMemo(() => {
     const tot = zero()
+    let g = 0
     per100.forEach((v, i) => {
       if (!v) return
-      const g = toNum(pesi[i])
-      for (const k of KEYS) tot[k] += (v[k] * g) / 100
+      const q = toNum(pesi[i])
+      g += q
+      for (const k of KEYS) tot[k] += (v[k] * q) / 100
     })
-    return tot
+    return { pentola: tot, crudo: g }
   }, [per100, pesi])
-  const nFatte = toNum(fatte)
-  const nMangiate = Math.min(toNum(mangiate), nFatte)
-  const perPorzionePesata = nFatte > 0 ? times(pentola, 1 / nFatte) : zero()
-  const nAvanzi = Math.max(0, Math.round((nFatte - nMangiate) * 100) / 100)
-
-  // ---- modalità porzioni / kcal / proteine ----
-  const porzioni = useMemo(() => {
-    if (!a) return 0
-    const v = toNum(value)
-    if (!v) return 0
-    if (mode === 'porzioni') return Math.min(50, v)
-    const per = a.porzione[mode]
-    if (!per) return 0
-    return Math.min(50, Math.round((v / per) * 20) / 20)
-  }, [a, mode, value])
 
   if (loadError) return null
   if (!a) {
@@ -137,34 +127,55 @@ export default function NutritionSection({ id, recipe }) {
     )
   }
 
-  const pesato = mode === 'grammi'
-  const porzMangiate = pesato ? nMangiate : porzioni
-  const tot = pesato ? times(perPorzionePesata, nMangiate) : times(a.porzione, porzioni)
-  const conAvanzi = pesato && salvaAvanzi && nAvanzi > 0
-  const puoiSalvare = (porzMangiate > 0 && tot.kcal >= 0) || conAvanzi
-  const factor = porzioni / a.porzioni
-  const righe = a.righe.filter((r) => r.g != null && r.g > 0)
-  const nonQuant = a.righe.filter((r) => r.g == null)
+  // ---- a peso ----
+  const gCotto = toNum(cotto)
+  const gPiatto = Math.min(toNum(piatto), gCotto || Infinity)
+  const per100Cotto = gCotto > 0 ? times(pentola, 100 / gCotto) : null
+  const restoG = gCotto > 0 ? Math.max(0, Math.round(gCotto - gPiatto)) : 0
+  const kcalObiettivo = toNum(obiettivo)
+  const gPerObiettivo = per100Cotto?.kcal > 0 && kcalObiettivo > 0 ? Math.round((kcalObiettivo / per100Cotto.kcal) * 100 / 5) * 5 : null
+
+  // ---- senza bilancia (porzioni) ----
+  const nFatte = toNum(fatte)
+  const nMangiate = Math.min(toNum(mangiate), nFatte)
+  const perPorzione = nFatte > 0 ? times(pentola, 1 / nFatte) : zero()
+  const nAvanzi = Math.max(0, Math.round((nFatte - nMangiate) * 100) / 100)
+
+  const quota = senzaBilancia ? (nFatte > 0 ? nMangiate / nFatte : 0) : gCotto > 0 ? gPiatto / gCotto : 0
+  const tot = times(pentola, quota)
+  const mangia = quota > 0
+  const resto = senzaBilancia ? nAvanzi : restoG
+  const conAvanzi = salvaAvanzi && (senzaBilancia ? nAvanzi > 0 : restoG >= 20)
+  const puoiSalvare = mangia || conAvanzi
+  const modificate = a.righe.some((r, i) => per100[i] && !per100[i].trascurabile && String(r.g != null && r.g > 0 ? niceGrams(r.g) : '') !== String(pesi[i] ?? ''))
 
   const save = async () => {
     if (!puoiSalvare) return
     setBusy(true)
     setMsg(null)
     try {
+      const avanzo = !conAvanzi
+        ? null
+        : senzaBilancia
+          ? { porzioni: nAvanzi, perPorzione }
+          : { unita: 'g', porzioni: Math.round(restoG) / 100, perPorzione: per100Cotto }
       await addPasto({
         data,
         pasto,
         ricettaId: recipe.id,
         titolo: recipe.title,
-        porzioni: porzMangiate,
+        porzioni: mangia ? Math.max(0.01, Math.round(quota * a.porzioni * 100) / 100) : 0,
+        ...(!senzaBilancia && mangia ? { grammi: Math.round(gPiatto) } : {}),
         ...tot,
-        ...(conAvanzi ? { avanzo: { porzioni: nAvanzi, perPorzione: perPorzionePesata } } : {})
+        ...(avanzo ? { avanzo } : {})
       })
+      if (!senzaBilancia && gCotto > 0) mem.set(`cotto:${recipe.id}`, Math.round(gCotto))
       const quando = data === todayIso() ? 'di oggi' : `del ${data.split('-').reverse().join('/')}`
       const parti = []
-      if (porzMangiate > 0) parti.push(`${pasto.toLowerCase()} ${quando}, ${r0(tot.kcal)} kcal`)
-      if (conAvanzi) parti.push(`${fmt(nAvanzi)} porzioni negli avanzi`)
+      if (mangia) parti.push(`${pasto.toLowerCase()} ${quando}, ${r0(tot.kcal)} kcal`)
+      if (conAvanzi) parti.push(senzaBilancia ? `${fmt(nAvanzi)} porzioni negli avanzi` : `${restoG} g negli avanzi`)
       setMsg({ ok: true, text: `Salvato: ${parti.join(' · ')}.` })
+      setPiatto('')
       setRefreshAvanzi((n) => n + 1)
     } catch (err) {
       setMsg({ ok: false, text: err.message })
@@ -198,134 +209,120 @@ export default function NutritionSection({ id, recipe }) {
       />
 
       <div className="mt-4 rounded-xl border border-stone-200 p-3 sm:p-4">
-        <h3 className="text-sm font-semibold text-stone-800">Quanto ne mangi?</h3>
-        <div className="mt-2 flex flex-wrap rounded-xl border border-stone-200 overflow-hidden w-fit" role="radiogroup" aria-label="Calcola per">
-          {MODES.map((m) => (
-            <button
-              key={m.id}
-              type="button"
-              role="radio"
-              aria-checked={mode === m.id}
-              className={`min-h-[40px] px-3 text-sm ${mode === m.id ? 'bg-teal-600 text-white' : 'bg-stone-50 text-stone-700'}`}
-              onClick={() => {
-                setMode(m.id)
-                setMsg(null)
-                if (m.id !== 'grammi') {
-                  setValue(m.id === 'porzioni' ? '1' : m.id === 'kcal' ? String(r0(a.porzione.kcal / 50) * 50 || 500) : String(r0(a.porzione.p / 5) * 5 || 30))
-                }
-              }}
-            >
-              {m.label}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h3 className="text-sm font-semibold text-stone-800">Quanto ne mangi?</h3>
+          <button
+            type="button"
+            className="text-sm text-teal-700 underline min-h-[36px]"
+            onClick={() => { setSenzaBilancia((v) => !v); setMsg(null) }}
+          >
+            {senzaBilancia ? 'con la bilancia' : 'senza bilancia'}
+          </button>
         </div>
 
-        {pesato ? (
-          <>
-            <p className="mt-3 text-xs text-stone-500">
-              Grammi <strong>crudi</strong> di tutto quello che hai cucinato. Cambia solo quelli diversi dalla ricetta; 0 se non l&apos;hai messo.
-              {' '}
-              <button type="button" className="underline text-teal-700" onClick={resetPesi}>ripristina</button>
-            </p>
-            <ul className="mt-1 divide-y divide-stone-100">
-              {a.righe.map((r, i) => {
-                const v = per100[i]
-                return (
-                  <li key={i} className="flex items-center gap-3 py-1.5">
-                    <span className="min-w-0 flex-1 text-[15px] text-stone-800">
-                      {r.nome}
-                      {!v ? <span className="block text-xs text-amber-700">non riconosciuto: non conteggiato</span> : null}
-                      {v && r.g == null && !v.trascurabile ? <span className="block text-xs text-stone-400">ricetta: {r.quantita}</span> : null}
-                    </span>
-                    {v && !v.trascurabile ? (
-                      <span className="inline-flex items-center gap-1 text-sm text-stone-500">
-                        <NumInput
-                          value={pesi[i] ?? ''}
-                          onChange={(val) => setPesi((p) => p.map((x, j) => (j === i ? val : x)))}
-                          label={`Grammi di ${r.nome}`}
-                        />
-                        g
-                      </span>
-                    ) : v ? (
-                      <span className="text-xs text-stone-400">trascurabile</span>
-                    ) : null}
-                  </li>
-                )
-              })}
-            </ul>
-            <p className="mt-2 text-sm text-stone-600 tabular-nums">
-              Tutta la pentola: <strong>{r0(pentola.kcal)} kcal</strong> · P {r0(pentola.p)} g
-            </p>
-            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-stone-700">
-              <label className="inline-flex items-center gap-2">
-                Porzioni venute
-                <NumInput value={fatte} onChange={setFatte} label="Porzioni venute" step={0.5} className="w-16" />
-              </label>
-              <label className="inline-flex items-center gap-2">
-                Ne mangi ora
-                <NumInput value={mangiate} onChange={setMangiate} label="Porzioni mangiate ora" step={0.25} className="w-16" />
-              </label>
-            </div>
-            {nFatte > 0 ? (
-              <p className="mt-2 text-xs text-stone-500 tabular-nums">
-                1 porzione = {r0(perPorzionePesata.kcal)} kcal · P {r0(perPorzionePesata.p)} g · C {r0(perPorzionePesata.c)} g · G {r0(perPorzionePesata.f)} g
-              </p>
-            ) : null}
-            {nAvanzi > 0 ? (
-              <label className="mt-2 flex items-center gap-2 text-sm text-stone-700 min-h-[40px]">
-                <input type="checkbox" className="w-5 h-5 accent-teal-600" checked={salvaAvanzi} onChange={(e) => setSalvaAvanzi(e.target.checked)} />
-                Metti {fmt(nAvanzi)} porzioni negli avanzi
-              </label>
-            ) : null}
-          </>
+        {senzaBilancia ? (
+          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-stone-700">
+            <label className="inline-flex items-center gap-2">
+              Porzioni venute
+              <NumInput value={fatte} onChange={setFatte} label="Porzioni venute" step={0.5} className="w-16" />
+            </label>
+            <label className="inline-flex items-center gap-2">
+              Ne mangi
+              <NumInput value={mangiate} onChange={setMangiate} label="Porzioni mangiate" step={0.25} className="w-16" />
+            </label>
+          </div>
         ) : (
           <>
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              <label className="inline-flex items-center gap-1.5 text-sm text-stone-600">
-                <NumInput
-                  value={value}
-                  onChange={setValue}
-                  step={mode === 'porzioni' ? 0.25 : mode === 'kcal' ? 50 : 5}
-                  className="w-24"
-                  label={mode === 'porzioni' ? 'Porzioni' : mode === 'kcal' ? 'Kcal desiderate' : 'Grammi di proteine desiderati'}
-                />
-                {MODES.find((m) => m.id === mode).unit}
-              </label>
-              {mode !== 'porzioni' && porzioni > 0 ? (
-                <span className="text-sm text-teal-700">= {fmt(porzioni)} porzioni</span>
-              ) : null}
+            <div className="mt-2 grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-2 text-sm text-stone-700 max-w-sm">
+              <label htmlFor="rb-cotto">Peso cotto totale</label>
+              <span className="inline-flex items-center gap-1">
+                <input id="rb-cotto" type="number" inputMode="decimal" min={0} step={10} placeholder={crudo ? String(Math.round(crudo)) : ''}
+                  className="w-24 rounded-xl border border-stone-200 px-2.5 py-2 text-base tabular-nums text-right"
+                  value={cotto} onChange={(e) => setCotto(e.target.value)} />
+                g
+              </span>
+              <label htmlFor="rb-piatto">Il mio piatto</label>
+              <span className="inline-flex items-center gap-1">
+                <input id="rb-piatto" type="number" inputMode="decimal" min={0} step={5}
+                  className="w-24 rounded-xl border border-stone-200 px-2.5 py-2 text-base tabular-nums text-right"
+                  value={piatto} onChange={(e) => setPiatto(e.target.value)} />
+                g
+              </span>
             </div>
-            {porzioni > 0 ? (
-              <details className="mt-2">
-                <summary className="text-sm text-teal-700 cursor-pointer min-h-[36px] flex items-center">Dosi in grammi per {fmt(porzioni)} porzioni</summary>
-                <ul className="mt-1 text-sm divide-y divide-stone-100">
-                  {righe.map((r, i) => (
-                    <li key={i} className="flex justify-between gap-3 py-1.5">
-                      <span className="text-stone-700">{r.nome}</span>
-                      <span className="tabular-nums font-semibold text-stone-900">{niceGrams(r.g * factor)} g</span>
-                    </li>
-                  ))}
-                  {nonQuant.map((r, i) => (
-                    <li key={`q${i}`} className="flex justify-between gap-3 py-1.5">
-                      <span className="text-stone-500">{r.nome}</span>
-                      <span className="text-stone-400">{r.quantita}</span>
-                    </li>
-                  ))}
-                </ul>
-              </details>
+            <p className="mt-1.5 text-xs text-stone-500">
+              {gCotto > 0
+                ? <>Pesa tutto a fine cottura, senza la pentola. 100 g = {r0(per100Cotto.kcal)} kcal · P {r0(per100Cotto.p)} g</>
+                : <>Pesa tutto a fine cottura, senza la pentola{crudo ? <> (a crudo erano {Math.round(crudo)} g · <button type="button" className="underline text-teal-700" onClick={() => setCotto(String(Math.round(crudo)))}>usa questo</button>, va bene se non perde o prende acqua)</> : null}.</>}
+            </p>
+            {gPerObiettivo ? (
+              <p className="mt-1 text-xs text-teal-800 flex flex-wrap items-center gap-1">
+                Per
+                <input type="number" inputMode="numeric" min={0} step={50} aria-label="Kcal che vuoi mangiare"
+                  className="w-16 rounded-lg border border-stone-200 px-1.5 py-0.5 text-xs tabular-nums text-right"
+                  value={obiettivo} onChange={(e) => { setObiettivo(e.target.value); mem.set('kcalPasto', e.target.value) }} />
+                kcal metti <strong>{gPerObiettivo} g</strong> nel piatto
+                {gPerObiettivo < gCotto ? null : ' (più di quanto ce n’è)'}
+              </p>
             ) : null}
           </>
         )}
 
-        {porzMangiate > 0 ? (
+        <details className="mt-2" open={modificate || undefined}>
+          <summary className="text-sm text-teal-700 cursor-pointer min-h-[36px] flex items-center">
+            Ho cambiato le dosi{modificate ? ' (modificate)' : ''}
+          </summary>
+          <p className="text-xs text-stone-500">
+            Grammi <strong>crudi</strong> che hai usato davvero. Cambia solo quelli diversi dalla ricetta; 0 se non l&apos;hai messo.
+            {' '}
+            <button type="button" className="underline text-teal-700" onClick={resetPesi}>ripristina</button>
+          </p>
+          <ul className="mt-1 divide-y divide-stone-100">
+            {a.righe.map((r, i) => {
+              const v = per100[i]
+              return (
+                <li key={i} className="flex items-center gap-3 py-1.5">
+                  <span className="min-w-0 flex-1 text-[15px] text-stone-800">
+                    {r.nome}
+                    {!v ? <span className="block text-xs text-amber-700">non riconosciuto: non conteggiato</span> : null}
+                    {v && r.g == null && !v.trascurabile ? <span className="block text-xs text-stone-400">ricetta: {r.quantita}</span> : null}
+                  </span>
+                  {v && !v.trascurabile ? (
+                    <span className="inline-flex items-center gap-1 text-sm text-stone-500">
+                      <NumInput
+                        value={pesi[i] ?? ''}
+                        onChange={(val) => setPesi((p) => p.map((x, j) => (j === i ? val : x)))}
+                        label={`Grammi di ${r.nome}`}
+                      />
+                      g
+                    </span>
+                  ) : v ? (
+                    <span className="text-xs text-stone-400">trascurabile</span>
+                  ) : null}
+                </li>
+              )
+            })}
+          </ul>
+          <p className="mt-1 text-xs text-stone-500 tabular-nums">
+            Tutta la pentola: {r0(pentola.kcal)} kcal · P {r0(pentola.p)} g
+          </p>
+        </details>
+
+        {mangia ? (
           <p className="mt-3 text-sm text-stone-700 tabular-nums">
             Mangi: <strong>{r0(tot.kcal)} kcal</strong> · P {r0(tot.p)} g · C {r0(tot.c)} g · G {r0(tot.f)} g · fibre {r0(tot.fib)} g
           </p>
         ) : null}
 
+        {resto > 0 && (senzaBilancia || restoG >= 20) ? (
+          <label className="mt-2 flex items-center gap-2 text-sm text-stone-700 min-h-[40px]">
+            <input type="checkbox" className="w-5 h-5 accent-teal-600" checked={salvaAvanzi} onChange={(e) => setSalvaAvanzi(e.target.checked)} />
+            Metti {senzaBilancia ? `${fmt(nAvanzi)} porzioni` : `i ${restoG} g rimasti`} negli avanzi
+          </label>
+        ) : null}
+
         {puoiSalvare ? (
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            {porzMangiate > 0 ? (
+            {mangia ? (
               <>
                 <select className="rounded-xl border border-stone-200 px-3 py-2 text-base bg-white min-h-[44px]" value={pasto} onChange={(e) => setPasto(e.target.value)} aria-label="Pasto">
                   {PASTI.map((p) => <option key={p}>{p}</option>)}
@@ -334,7 +331,7 @@ export default function NutritionSection({ id, recipe }) {
               </>
             ) : null}
             <button type="button" className="btn-primary !py-2.5 !px-4 text-sm" onClick={save} disabled={busy}>
-              {busy ? 'Salvo…' : porzMangiate > 0 ? 'Ho mangiato questa' : 'Salva negli avanzi'}
+              {busy ? 'Salvo…' : mangia ? 'Ho mangiato questa' : 'Salva negli avanzi'}
             </button>
           </div>
         ) : null}

@@ -7,7 +7,9 @@ import { familyMiddleware, requireCoach } from '../middleware/auth.js'
  * anche il cruscotto Coach.
  * File su Dropbox: /users/pasti.json →
  *   { voci:   [{ id, data, pasto, ricettaId, titolo, porzioni, kcal, p, c, f, fib, avanzoId?, creato }],
- *     avanzi: [{ id, ricettaId, titolo, porzioni, perPorzione: { kcal, p, c, f, fib }, creato }] }
+ *     avanzi: [{ id, ricettaId, titolo, porzioni, perPorzione: { kcal, p, c, f, fib }, unita?, creato }] }
+ * Avanzi pesati (unita: 'g'): porzioni = etti rimasti (grammi / 100), perPorzione = macro per 100 g.
+ * Le voci possono avere grammi (peso del piatto).
  */
 const PATH = '/users/pasti.json'
 const KEEP_DAYS = 400
@@ -58,6 +60,7 @@ function nuovaVoce(b, extra = {}) {
     ricettaId: typeof b.ricettaId === 'string' ? b.ricettaId.slice(0, 80) : null,
     titolo: String(b.titolo || '').trim().slice(0, 140) || 'Ricetta',
     porzioni,
+    ...(num(b.grammi, 5000) ? { grammi: Math.round(num(b.grammi, 5000)) } : {}),
     ...m,
     ...extra,
     creato: new Date().toISOString()
@@ -97,6 +100,7 @@ pasti.post('/', async (c) => {
       titolo: String(b.titolo || '').trim().slice(0, 140) || 'Ricetta',
       porzioni,
       perPorzione: per,
+      ...(b.avanzo.unita === 'g' ? { unita: 'g' } : {}),
       creato: new Date().toISOString()
     }
     doc.avanzi.push(avanzo)
@@ -115,7 +119,8 @@ pasti.post('/avanzi/:id/mangia', async (c) => {
   const porzioni = Math.min(num(b.porzioni ?? 1, 50) || 0, av.porzioni)
   if (!porzioni) return c.json({ error: 'Porzioni non valide' }, 400)
   const tot = Object.fromEntries(Object.entries(av.perPorzione).map(([k, v]) => [k, r1(v * porzioni)]))
-  const voce = nuovaVoce({ ...b, ...tot, porzioni, ricettaId: av.ricettaId, titolo: av.titolo }, { avanzoId: av.id })
+  const grammi = av.unita === 'g' ? Math.round(porzioni * 100) : null
+  const voce = nuovaVoce({ ...b, ...tot, porzioni, grammi, ricettaId: av.ricettaId, titolo: av.titolo }, { avanzoId: av.id })
   if (!voce) return c.json({ error: 'Data non valida' }, 400)
   doc.voci.push(voce)
   av.porzioni = Math.round((av.porzioni - porzioni) * 100) / 100
