@@ -8,6 +8,7 @@ import CookingMethodsSection from './CookingMethodsSection.jsx'
 import RecipeAiChat from './RecipeAiChat.jsx'
 import StorageSection from './StorageSection.jsx'
 import DiarySection from './DiarySection.jsx'
+import NutritionSection from './NutritionSection.jsx'
 import FavoriteButton from './FavoriteButton.jsx'
 import { TagChip } from './RecipeBits.jsx'
 import Icon from '../ui/Icon.jsx'
@@ -638,6 +639,10 @@ export default function RecipeDetailPane({
       </div>
 
       <div className="mt-6">
+        <NutritionSection id={aid('nutrizione')} recipe={current} withEdit={withEdit} />
+      </div>
+
+      <div className="mt-4">
         <StorageSection
           id={aid('conservazione')}
           storage={current.storage}
