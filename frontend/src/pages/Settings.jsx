@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useAuthStore, useCoachAccess, useEditAccess } from '../store/authStore.js'
-import { unlockCoach } from '../services/pasti.js'
+import { useAuthStore, useEditAccess } from '../store/authStore.js'
 import { useKeepAwakeStore } from '../store/keepAwakeStore.js'
 import { isWakeLockSupported } from '../components/common/KeepAwakeController.jsx'
 import { apiFetch } from '../services/api.js'
@@ -9,7 +8,7 @@ import Icon from '../components/ui/Icon.jsx'
 
 const CATEGORIES = [
   { key: 'all', label: 'Tutte', icon: 'tune' },
-  { key: 'app', label: 'App', icon: 'apps', count: 3 },
+  { key: 'app', label: 'App', icon: 'apps', count: 2 },
   { key: 'device', label: 'Dispositivo', icon: 'devices', count: 2 },
   { key: 'backup', label: 'Backup', icon: 'cloud_download', count: 1 },
   { key: 'recipes-view', label: 'Ricette', icon: 'view_quilt', count: 1 }
@@ -33,71 +32,6 @@ function Row({ icon, tone, title, titleFor, children, control, wide = false }) {
       </div>
       {control}
     </div>
-  )
-}
-
-/** PIN personale: mostra macro e "Ho mangiato questa" solo su questo dispositivo. */
-function CoachRow() {
-  const { hasCoach, lockCoach } = useCoachAccess()
-  const [pin, setPin] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [err, setErr] = useState(null)
-  const submit = async (e) => {
-    e.preventDefault()
-    if (!pin.trim()) return
-    setBusy(true)
-    setErr(null)
-    try {
-      await unlockCoach(pin)
-      setPin('')
-    } catch (error) {
-      setErr(error.message)
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <Row
-      icon={hasCoach ? 'monitor_heart' : 'fitness_center'}
-      tone="bg-surface-container-low text-on-surface border border-outline-variant"
-      wide
-      title={
-        <span className="flex items-center gap-2 flex-wrap">
-          Area personale
-          {hasCoach ? <span className="chip !bg-secondary-container !text-secondary-on-container !border-secondary/30">Attiva</span> : null}
-        </span>
-      }
-      control={
-        hasCoach ? (
-          <button type="button" className="btn-secondary shrink-0" onClick={lockCoach}>
-            <Icon name="lock" size={18} />
-            Nascondi
-          </button>
-        ) : (
-          <form onSubmit={submit} className="flex flex-wrap sm:flex-nowrap items-center gap-2 w-full md:w-auto">
-            <input
-              type="password"
-              inputMode="numeric"
-              autoComplete="off"
-              className="input-field sm:!w-36"
-              value={pin}
-              onChange={(e) => setPin(e.target.value)}
-              placeholder="PIN personale"
-              aria-label="PIN personale"
-            />
-            <button type="submit" className="btn-primary" disabled={busy || !pin.trim()}>
-              {busy ? '…' : 'Attiva'}
-            </button>
-          </form>
-        )
-      }
-    >
-      <p className="font-body text-body-md text-on-surface-variant text-pretty">
-        Valori nutrizionali e pasti collegati al Coach. Visibili solo su questo dispositivo dopo il PIN
-        personale, che è diverso da quello di famiglia.
-      </p>
-      {err ? <p className="text-sm text-red-600">{err}</p> : null}
-    </Row>
   )
 }
 
@@ -285,8 +219,6 @@ export default function Settings() {
                   di famiglia; questo dispositivo lo ricorda finché non lo blocchi.
                 </p>
               </Row>
-
-              <CoachRow />
 
               <Row
                 icon="badge"

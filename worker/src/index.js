@@ -9,7 +9,6 @@ import geminiRoutes from './routes/gemini.js'
 import youtubeRoutes from './routes/youtube.js'
 import settingsRoutes from './routes/settings.js'
 import mediaRoutes from './routes/media.js'
-import pastiRoutes from './routes/pasti.js'
 import { errorHandler } from './middleware/errorHandler.js'
 
 const app = new Hono()
@@ -49,7 +48,6 @@ app.route('/api/gemini', geminiRoutes)
 app.route('/api/youtube', youtubeRoutes)
 app.route('/api/settings', settingsRoutes)
 app.route('/api/media', mediaRoutes)
-app.route('/api/pasti', pastiRoutes)
 
 // ── 404 fallback ────────────────────────────────────────────────────────────
 app.notFound((c) => {

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { useAuthStore, useCoachAccess, useEditAccess } from '../../store/authStore.js'
+import { useAuthStore, useEditAccess } from '../../store/authStore.js'
 import { useRecipeById } from '../../hooks/useRecipeById.js'
 import { useRecipes } from '../../hooks/useRecipes.js'
 import StepInstruction from './StepInstruction.jsx'
@@ -42,7 +42,6 @@ export default function RecipeDetailPane({
 }) {
   const navigate = useNavigate()
   const { canEdit, requestUnlock } = useEditAccess()
-  const { hasCoach } = useCoachAccess()
   const { recipe, setRecipe, isLoading, error, indexEntry } = useRecipeById(recipeId)
   const { deleteRecipe } = useRecipes()
 
@@ -639,13 +638,11 @@ export default function RecipeDetailPane({
         </section>
       </div>
 
-      {hasCoach ? (
-        <div className="mt-6">
-          <NutritionSection id={aid('nutrizione')} recipe={current} />
-        </div>
-      ) : null}
+      <div className="mt-6">
+        <NutritionSection id={aid('nutrizione')} recipe={current} />
+      </div>
 
-      <div className={hasCoach ? 'mt-4' : 'mt-6'}>
+      <div className="mt-4">
         <StorageSection
           id={aid('conservazione')}
           storage={current.storage}

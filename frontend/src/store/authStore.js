@@ -11,8 +11,6 @@ export const useAuthStore = create(
   persist(
     (set, get) => ({
       editToken: null,
-      /** Token personale (PIN Coach): macro e pasti. Separato dal PIN di famiglia. */
-      coachToken: null,
       familyAppName: 'Recipe Book',
       featuredMode: 'random',
       /** Catalog layout on this device: 'dettaglio' (list + preview) or 'caselle' (tiles). */
@@ -26,8 +24,6 @@ export const useAuthStore = create(
         resolvers.forEach((resolve) => resolve(Boolean(editToken)))
       },
       lock: () => set({ editToken: null }),
-      setCoachToken: (coachToken) => set({ coachToken }),
-      lockCoach: () => set({ coachToken: null }),
       setFamilyAppName: (familyAppName) => set({ familyAppName: familyAppName || 'Recipe Book' }),
       setFeaturedMode: (featuredMode) => set({ featuredMode }),
       setRecipesView: (recipesView) => set({ recipesView }),
@@ -51,7 +47,6 @@ export const useAuthStore = create(
       name: 'recipe-book-edit',
       partialize: (state) => ({
         editToken: state.editToken,
-        coachToken: state.coachToken,
         familyAppName: state.familyAppName,
         featuredMode: state.featuredMode,
         recipesView: state.recipesView
@@ -66,11 +61,4 @@ export function useEditAccess() {
   const requestUnlock = useAuthStore((s) => s.requestUnlock)
   const lock = useAuthStore((s) => s.lock)
   return { canEdit, requestUnlock, lock }
-}
-
-/** Funzioni personali Coach sbloccate su questo dispositivo? */
-export function useCoachAccess() {
-  const hasCoach = useAuthStore((s) => Boolean(s.coachToken))
-  const lockCoach = useAuthStore((s) => s.lockCoach)
-  return { hasCoach, lockCoach }
 }
