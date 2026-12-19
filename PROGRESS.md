@@ -3,6 +3,7 @@
 > **Aggiorna questo file alla fine di ogni sessione dev**
 > **All'inizio della sessione successiva, leggi QUESTO file prima di qualsiasi altra cosa**
 > **Deploy solo con `npm run deploy`:** carica prima su GitHub (commit + push obbligatori, `main` allineato in fast-forward), poi Worker + Pages con l’hash del commit. Mai deploy Cloudflare di codice non presente su GitHub.
+> **Ultimo stato (2026-12-04):** `main` = `no-accounts-pin` = `ca13b35`, deployato.
 > **2026-09-24:** PR #1 (split view, share, sezioni, Wayback, YouTube-Gemini, deploy GitHub-first) → **merge su `main`** (`972936c`).
 
 ---
@@ -19,10 +20,10 @@
 | **Riordino trascinando** | «Sessione 18» | ✅ Ingredienti e passi: maniglia ⋮⋮ (mouse + touch + frecce), rispetta le sezioni |
 | **Gemini recipe recognition** | «Sessione 3+» | ✅ Cascata in scraper |
 | **FatSecret integration** | — | ❌ Rimosso · DB locale + override utente |
-| **Calorie / nutrizione** | — | 🗑️ Rimossa in «Sessione 19» (pannello, calcolo automatico, kcal in elenco) |
+| **Calorie / nutrizione** | «Sessione 19» + «26» | ✅ Solo macro per porzione (USDA, calcolate nel browser), visibili a tutti · diario pasti/avanzi/PIN Coach rimossi |
 | **YouTube transcript parser** | «Sessione 5» + «17» | ✅ Sottotitoli (web → Android) + **Gemini guarda il video** se mancano |
 | **Shopping list feature** | «Sessione 3» + «12» | 🗑️ Rimossa in «Sessione 19» |
-| **Grafica Stitch (redesign)** | «Sessione 21» | ✅ Palette terracotta/salvia, Fraunces + Geologica, icone Material Symbols; Home bento, Ricette (Dettaglio/Caselle), Impostazioni a righe |
+| **Grafica Stitch (redesign)** | «Sessione 25» | ✅ Palette terracotta/salvia, Fraunces + Geologica, icone Material Symbols; Home bento, Ricette (Dettaglio/Caselle), Impostazioni a righe |
 | **Multi-user + RBAC** | «Sessione 7» + «10» | 🗑️ Rimosso in «Sessione 19» (niente account, PIN di famiglia) |
 | **PWA + offline sync** | «Sessione 6» + «8» | ✅ Build + SW verificati (`dist/sw.js`) |
 | **Foto → Gemini Vision** | «Sessione 8» | ✅ Import da foto |
@@ -40,6 +41,40 @@
 | **Snippet riusabili** | «Biblioteca codice critico» (fine file) | ✅ Pattern da copiare in altri progetti |
 
 ---
+
+## Sessione 26 — 2026-12-04 — Valori nutrizionali per porzione (e marcia indietro sul resto)
+
+Giornata di prove: molte funzioni aggiunte e poi tolte su richiesta. **Stato finale (`ca13b35`, deployato Worker + Pages il 2026-12-04):**
+
+| Cosa | Stato |
+|------|-------|
+| `NutritionSection.jsx` — macro per porzione calcolate dagli ingredienti (USDA), visibili a tutti senza PIN | ✅ Resta |
+| `utils/macroCore.js` + `data/nutrienti.json` | ✅ **Generati** da `skills/piano-macro/scripts/build-web.mjs` (fonte unica `core.mjs`). `skills/` è escluso via `.git/info/exclude`: non è su GitHub |
+| «Ho mangiato questa», «Ho pesato» (grammi reali, porzioni venute/mangiate), «Quanto ne mangi?» a peso | 🗑️ Tolti |
+| Avanzi in frigo (`AvanziList.jsx`, `/api/pasti/avanzi/*`) | 🗑️ Tolti (`5b3d6a3`) |
+| PIN Coach separato (`COACH_PIN`, `/api/auth/coach-unlock`, `requireCoach`), Impostazioni → Area personale | 🗑️ Tolti (`ca13b35`); secret `COACH_PIN` cancellato |
+| `/api/pasti` (Dropbox `/users/pasti.json`) | 🗑️ Route rimossa; il file su Dropbox è ancora lì, non usato |
+
+Motivo: l’alimentazione si segna tutta nell’app FatSecret; il ricettario mostra solo i macro. Smoke test prod ok (62 ricette, `/api/pasti` e `coach-unlock` → 404).
+
+**Aperti:** prova su telefono (grafica nuova, preferite, timer, diario, backup, macro) mai fatta dall’utente; eventuale pulizia di `/users/pasti.json` su Dropbox.
+
+---
+
+## Sessione 25 — 2026-11-25 / 11-28 — Grafica dal progetto Stitch «Recipe Book Redesign» + prompt IA
+
+- Fonte: progetto Stitch `5513621119285765258` (schermate Home, Ricette caselle, Ricette dettaglio, Impostazioni).
+- **Tema globale** (`tailwind.config.js`): token Stitch (`primary` #A6331B, `secondary` #45664E, `surface-*`, `outline-*`, scala testi `display-lg`…`label-sm`); `stone` e `teal` rimappati sui neutri caldi / verde salvia, così le pagine non ridisegnate (form, import, Cosa cucino, dettaglio) prendono lo stesso stile. Font Fraunces + Geologica + Source Code Pro; icone Material Symbols (`components/ui/Icon.jsx`). Bottoni a pillola, card con ombra morbida (`index.css`).
+- **Navbar** a pillola + lucchetto; **tab bar** mobile con icone.
+- **Home**: in evidenza (16:9) + «Inizia da qui» 2×2 + «Preferite di casa»; ricerca → `/recipes`.
+- **Ricette**: ricerca e filtri lato client sull’indice; chip «Cosa cucino» con gli ingredienti più usati (`rankByIngredients`); due viste desktop salvate per dispositivo (`authStore.recipesView`): *Dettaglio* (colonna con ricerca/dispensa/elenco + anteprima o caselle) e *Caselle* (griglia + anteprima in linea `?anteprima=<id>`). Telefono: sempre caselle, tocco → scheda completa.
+- **Impostazioni**: rail categorie + «Stato rapido», righe orizzontali, nuova riga «Visualizzazione ricette».
+- **Ricette, vista Dettaglio** (`1901aee`): nella colonna laterale le preferite al posto dell’elenco completo.
+- **Anteprima ricetta** (`5cfc504`): ingredienti e passi divisi per sezioni, ingredienti completi.
+- Anteprima locale con dati veri: `API_PROXY_TARGET=<WORKER_URL> npx vite` (proxy `/api` configurabile in `vite.config.js`).
+- **Prompt IA rivisti (2026-11-28)**: «Come cuocerla» ha il campo `induction` (solo padella/bollitura/vapore/grill: tempi, livelli 1-9, pentole) e livelli induzione nella temperatura; prompt spostato in `worker/src/lib/cookingPrompt.js`. «Come conservarla»: riso 1 giorno / pasta 2-3, frigo ≤4 °C, entro 2 ore, avviso botulino per sott’olio fatti in casa; `STORAGE_PROMPT_VERSION` nella firma (i vecchi consigli si rifanno al prossimo salvataggio o con «Rigenera»). `cookingDetect`: tempo preso dopo la temperatura, «180°» a fine frase, «1 ora». Prova a secco dei prompt: `node scripts/check-ai-prompts.mjs` (serve `GEMINI_API_KEY` in `worker/.dev.vars`; non scrive nulla).
+
+Deploy: `8345e4d`, `1901aee`, `5cfc504` (solo Pages), `15fb400` (Worker + Pages, 2026-11-28). Prompt IA **non verificati** con Gemini reale (in locale manca `GEMINI_API_KEY`).
 
 ## Sessione 24 — 2026-11-23 — Mobile: zoom sui campi, modalità cucina rimossa
 
@@ -1091,17 +1126,6 @@ Parser `parseIngredientLine` (`worker/src/lib/scrapers/_base.js`), usato da JSON
 - [ ] Il parser euristico (siti senza JSON-LD) non usa ancora `htmlListGroups`
 
 ---
-
-## Sessione 21 — 2026-11-25 — Grafica dal progetto Stitch «Recipe Book Redesign»
-
-- Fonte: progetto Stitch `5513621119285765258` (schermate Home, Ricette caselle, Ricette dettaglio, Impostazioni).
-- **Tema globale** (`tailwind.config.js`): token Stitch (`primary` #A6331B, `secondary` #45664E, `surface-*`, `outline-*`, scala testi `display-lg`…`label-sm`); `stone` e `teal` rimappati sui neutri caldi / verde salvia, così le pagine non ridisegnate (form, import, Cosa cucino, dettaglio) prendono lo stesso stile. Font Fraunces + Geologica + Source Code Pro; icone Material Symbols (`components/ui/Icon.jsx`). Bottoni a pillola, card con ombra morbida (`index.css`).
-- **Navbar** a pillola + lucchetto; **tab bar** mobile con icone.
-- **Home**: in evidenza (16:9) + «Inizia da qui» 2×2 + «Preferite di casa»; ricerca → `/recipes`.
-- **Ricette**: ricerca e filtri lato client sull’indice; chip «Cosa cucino» con gli ingredienti più usati (`rankByIngredients`); due viste desktop salvate per dispositivo (`authStore.recipesView`): *Dettaglio* (colonna con ricerca/dispensa/elenco + anteprima o caselle) e *Caselle* (griglia + anteprima in linea `?anteprima=<id>`). Telefono: sempre caselle, tocco → scheda completa.
-- **Impostazioni**: rail categorie + «Stato rapido», righe orizzontali, nuova riga «Visualizzazione ricette».
-- Anteprima locale con dati veri: `API_PROXY_TARGET=<WORKER_URL> npx vite` (proxy `/api` configurabile in `vite.config.js`).
-- **Prompt IA rivisti (2026-11-28)**: «Come cuocerla» ha il campo `induction` (solo padella/bollitura/vapore/grill: tempi, livelli 1-9, pentole) e livelli induzione nella temperatura; prompt spostato in `worker/src/lib/cookingPrompt.js`. «Come conservarla»: riso 1 giorno / pasta 2-3, frigo ≤4 °C, entro 2 ore, avviso botulino per sott’olio fatti in casa; `STORAGE_PROMPT_VERSION` nella firma (i vecchi consigli si rifanno al prossimo salvataggio o con «Rigenera»). `cookingDetect`: tempo preso dopo la temperatura, «180°» a fine frase, «1 ora». Prova a secco dei prompt: `node scripts/check-ai-prompts.mjs` (serve `GEMINI_API_KEY` in `worker/.dev.vars`; non scrive nulla).
 
 ## Biblioteca codice critico (riuso in altri progetti)
 
